@@ -1,0 +1,14 @@
+# Không bao giờ commit mật khẩu, khóa riêng, chứng chỉ hay bản sao lưu
+.env
+traefik/acme.json
+traefik/users/*
+!traefik/users/.gitkeep
+traefik/certs/*.pem
+traefik/certs/*-key.pem
+!traefik/certs/.gitkeep
+backups/
+*.tar.gz
+*.sql
+*.sql.gz
+*.sha256
+!evidence/logs/.gitkeep

@@ -1,0 +1,29 @@
+# ==============================================================================
+# Override cho Môi trường Production / VPS (Domain thật + Let's Encrypt)
+# ==============================================================================
+
+services:
+  traefik:
+    volumes:
+      - ./traefik/traefik.prod.yml:/etc/traefik/traefik.yml:ro
+      - ./traefik/dynamic/middlewares.yml:/etc/traefik/dynamic/middlewares.yml:ro
+      - ./traefik/acme.json:/etc/traefik/acme.json
+      - ./traefik/users:/etc/traefik/users:ro
+    labels:
+      - "traefik.http.routers.dashboard.tls.certresolver=letsencrypt"
+
+  wordpress:
+    labels:
+      - "traefik.http.routers.wordpress.tls.certresolver=letsencrypt"
+
+  adminer:
+    labels:
+      - "traefik.http.routers.adminer.tls.certresolver=letsencrypt"
+
+  whoami:
+    labels:
+      - "traefik.http.routers.whoami.tls.certresolver=letsencrypt"
+
+  uptime-kuma:
+    labels:
+      - "traefik.http.routers.kuma.tls.certresolver=letsencrypt"

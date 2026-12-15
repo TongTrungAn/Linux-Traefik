@@ -1,0 +1,48 @@
+# ==============================================================================
+# Traefik v3.8 Static Configuration — Môi trường Lab (VM Local + mkcert)
+# Lưu ý: Tách riêng với traefik.prod.yml vì Traefik static config không thay biến ${...}
+# ==============================================================================
+
+global:
+  checkNewVersion: false
+  sendAnonymousUsage: false
+
+api:
+  dashboard: true
+  # Tắt port 8080 không xác thực để đảm bảo Dashboard chỉ đi qua HTTPS + BasicAuth
+  insecure: false
+
+# Bật endpoint /ping nội bộ cho Docker healthcheck (`traefik healthcheck --ping`)
+ping: {}
+
+entryPoints:
+  web:
+    address: ":80"
+    http:
+      redirections:
+        entryPoint:
+          # Tự động chuyển hướng mọi truy cập HTTP (80) sang HTTPS (443)
+          to: websecure
+          scheme: https
+          permanent: true
+
+  websecure:
+    address: ":443"
+
+providers:
+  docker:
+    # Kết nối qua socket-proxy trên mạng socket-internal thay vì mount trực tiếp docker.sock
+    endpoint: "tcp://socket-proxy:2375"
+    exposedByDefault: false
+    network: "proxy-public"
+
+  file:
+    # Nạp toàn bộ cấu hình động (TLS certs, middlewares) từ thư mục dynamic
+    directory: "/etc/traefik/dynamic"
+    watch: true
+
+log:
+  level: INFO
+
+# Ghi access log ra stdout để `docker compose logs traefik` thấy ngay mã 301/401/429/200 khi demo
+accessLog: {}

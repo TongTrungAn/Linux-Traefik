@@ -1,0 +1,6 @@
+# Ép kiểu xuống dòng LF cho toàn bộ repo để tránh lỗi CRLF (\r\n) khi chạy script bash trên Ubuntu
+* text=auto eol=lf
+*.sh text eol=lf
+*.yml text eol=lf
+*.yaml text eol=lf
+*.md text eol=lf

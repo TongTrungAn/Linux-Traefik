@@ -1,0 +1,13 @@
+# ==============================================================================
+# Traefik Dynamic TLS Configuration (Lab: mkcert + TLS tối thiểu 1.2)
+# ==============================================================================
+
+tls:
+  options:
+    default:
+      minVersion: VersionTLS12
+      sniStrict: true
+
+  certificates:
+    - certFile: /etc/traefik/certs/lab.test+wildcard.pem
+      keyFile: /etc/traefik/certs/lab.test+wildcard-key.pem

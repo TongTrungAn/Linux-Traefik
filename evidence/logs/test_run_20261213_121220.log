@@ -1,0 +1,11 @@
+=== BẮT ĐẦU KIỂM THỬ HỆ THỐNG (lab.test) ===
+[PASS] TC-01: Các container chính đang chạy và MariaDB healthy
+[PASS] TC-02/03: Truy cập HTTPS hợp lệ không cần -k tới whoami.lab.test
+[PASS] TC-04: HTTP tự động chuyển hướng sang HTTPS (HTTP 301)
+[PASS] TC-05: Dashboard và Adminer đều chặn 401 khi chưa xác thực
+[PASS] TC-06: Cổng 8080 của Traefik đã bị tắt (không truy cập được)
+[PASS] TC-07: Có đầy đủ Security Headers (X-Frame-Options, HSTS)
+[PASS] TC-08: Vượt ngưỡng RateLimit nhận HTTP 429 Too Many Requests
+[PASS] TC-09: Mạng proxy-public bị cô lập, không kết nối được MariaDB:3306
+===========================================================
+TỔNG KẾT: PASS=8 | FAIL=0

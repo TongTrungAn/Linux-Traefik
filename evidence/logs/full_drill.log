@@ -1,0 +1,52 @@
+=== [1] TC-10 PORT SCAN (NMAP & SS) ===
+Starting Nmap 7.98 ( https://nmap.org ) at 2026-12-13 11:56 +0000
+Nmap scan report for ubuntu.local (10.0.2.15)
+Host is up (0.0034s latency).
+Not shown: 9996 closed tcp ports (conn-refused)
+PORT    STATE SERVICE
+22/tcp  open  ssh
+25/tcp  open  smtp
+80/tcp  open  http
+443/tcp open  https
+
+Nmap done: 1 IP address (1 host up) scanned in 5.60 seconds
+tcp   LISTEN 0      80            127.0.0.1:3306       0.0.0.0:*    users:(("mariadbd",pid=1251,fd=30))                      
+tcp   LISTEN 0      4096            0.0.0.0:22         0.0.0.0:*    users:(("sshd",pid=1065,fd=3),("systemd",pid=1,fd=107))  
+tcp   LISTEN 0      100             0.0.0.0:25         0.0.0.0:*    users:(("smtpd",pid=4442,fd=6),("master",pid=1739,fd=13))
+tcp   LISTEN 0      4096            0.0.0.0:80         0.0.0.0:*    users:(("docker-proxy",pid=2691,fd=7))                   
+tcp   LISTEN 0      4096            0.0.0.0:443        0.0.0.0:*    users:(("docker-proxy",pid=2721,fd=7))                   
+tcp   LISTEN 0      4096          127.0.0.1:42805      0.0.0.0:*    users:(("containerd",pid=1146,fd=12))                    
+tcp   LISTEN 0      4096         127.0.0.54:53         0.0.0.0:*    users:(("systemd-resolve",pid=500,fd=19))                
+tcp   LISTEN 0      4096      127.0.0.53%lo:53         0.0.0.0:*    users:(("systemd-resolve",pid=500,fd=17))                
+tcp   LISTEN 0      4096               [::]:22            [::]:*    users:(("sshd",pid=1065,fd=4),("systemd",pid=1,fd=108))  
+tcp   LISTEN 0      100                [::]:25            [::]:*    users:(("smtpd",pid=4442,fd=7),("master",pid=1739,fd=14))
+tcp   LISTEN 0      4096               [::]:80            [::]:*    users:(("docker-proxy",pid=2701,fd=7))                   
+tcp   LISTEN 0      4096               [::]:443           [::]:*    users:(("docker-proxy",pid=2727,fd=7))                   
+=== [2] TC-11 PERSISTENCE (DOWN -> UP -D WITHOUT -V) ===
+=== [3] TC-12 CRON + BACKUP & RESTORE DRILL ===
+0 2 * * * /opt/final-project/scripts/backup.sh >> /opt/final-project/backups/cron.log 2>&1
+=== [TC-11] VERIFY PERSISTENCE AFTER DOWN -> UP -D ===
+[PASS] TC-11: Data persisted after docker compose down && up -d
+=== [TC-12] VERIFY BACKUP, DELETE POST & RESTORE ===
+Latest backup dir: /opt/final-project/backups/20261213_115708
+total 42M
+-rw-r--r-- 1 root root  312 Dec 13 11:57 SHA256SUMS
+-rw-r--r-- 1 root root 841K Dec 13 11:57 mariadb_all_20261213_115708.sql.gz
+-rw-r--r-- 1 root root  171 Dec 13 11:57 uptime_kuma_20261213_115708.tar.gz
+-rw-r--r-- 1 root root  41M Dec 13 11:57 wordpress_data_20261213_115708.tar.gz
+80f5980dd1066067ae0d712d3e97f47ff6f599202d3c42f744a5d8ae6da0520c  ./mariadb_all_20261213_115708.sql.gz
+dd710f8192f83b4d7d8e772fe43d3cdd3b949ed0c0a43fbb5a4f9d5f203be63c  ./uptime_kuma_20261213_115708.tar.gz
+45c845b2c28bdbb636c106e46b232ea0ea0cc1b9ba189a09f282286263f24065  ./wordpress_data_20261213_115708.tar.gz
+[INFO] Confirmed post deleted from WordPress before restore.
+=== [1/4] Kiểm tra toàn vẹn file bằng SHA256 ===
+./mariadb_all_20261213_115708.sql.gz: OK
+./uptime_kuma_20261213_115708.tar.gz: OK
+./wordpress_data_20261213_115708.tar.gz: OK
+
+CẢNH BÁO: Thao tác này sẽ GHI ĐÈ toàn bộ dữ liệu MariaDB và WordPress hiện tại!
+=== [2/4] Phục hồi dữ liệu WordPress volume ===
+=== [3/4] Phục hồi cơ sở dữ liệu MariaDB ===
+=== [4/4] Khởi động lại WordPress để nạp cache mới ===
+wordpress
+=== PHỤC HỒI THÀNH CÔNG ===
+[PASS] TC-12: Backup & Restore verified — 'Demo Backup INS3169' restored!

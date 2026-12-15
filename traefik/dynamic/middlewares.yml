@@ -1,0 +1,51 @@
+# ==============================================================================
+# Traefik Dynamic Middlewares (Bảo mật, BasicAuth, RateLimit)
+# ==============================================================================
+
+http:
+  middlewares:
+    # 1. Xác thực BasicAuth cho Traefik Dashboard (dùng usersFile tránh lỗi nội suy ký tự '$')
+    dashboard-auth:
+      basicAuth:
+        usersFile: "/etc/traefik/users/dashboard.htpasswd"
+        removeHeader: true
+
+    # 2. Xác thực BasicAuth cho Adminer
+    adminer-auth:
+      basicAuth:
+        usersFile: "/etc/traefik/users/adminer.htpasswd"
+        removeHeader: true
+
+    # 3. Giới hạn IP được phép vào Adminer (chỉ mạng LAN/Lab/Docker nội bộ)
+    adminer-allowlist:
+      ipAllowList:
+        sourceRange:
+          - "127.0.0.1/32"
+          - "10.0.0.0/8"
+          - "172.16.0.0/12"
+          - "192.168.0.0/16"
+
+    # 4. Security Headers chuẩn hóa bảo vệ khỏi Clickjacking, XSS, MIME-sniffing
+    security-headers:
+      headers:
+        frameDeny: true
+        contentTypeNosniff: true
+        browserXssFilter: true
+        referrerPolicy: "strict-origin-when-cross-origin"
+        stsSeconds: 31536000
+        stsIncludeSubdomains: true
+        stsPreload: true
+
+    # 5. Rate limit chặt cho whoami để dễ dàng demo lỗi HTTP 429 Too Many Requests
+    strict-ratelimit:
+      rateLimit:
+        average: 5
+        burst: 5
+        period: "10s"
+
+    # 6. Rate limit rộng cho WordPress để không làm vỡ trang quản trị /wp-admin
+    wp-ratelimit:
+      rateLimit:
+        average: 100
+        burst: 200
+        period: "1s"

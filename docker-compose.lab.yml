@@ -1,0 +1,28 @@
+# ==============================================================================
+# Override cho Môi trường Lab (VM Local + *.lab.test + mkcert)
+# ==============================================================================
+
+services:
+  traefik:
+    volumes:
+      - ./traefik/traefik.lab.yml:/etc/traefik/traefik.yml:ro
+      - ./traefik/dynamic:/etc/traefik/dynamic:ro
+      - ./traefik/certs:/etc/traefik/certs:ro
+      - ./traefik/users:/etc/traefik/users:ro
+    networks:
+      proxy-public:
+        # Khai báo network aliases để các container nội bộ (như Uptime Kuma)
+        # phân giải được các subdomain *.lab.test trỏ thẳng về Traefik
+        aliases:
+          - traefik.${DOMAIN}
+          - web.${DOMAIN}
+          - db.${DOMAIN}
+          - whoami.${DOMAIN}
+          - status.${DOMAIN}
+
+  uptime-kuma:
+    environment:
+      # Giúp Node.js bên trong Uptime Kuma tin cậy Root CA của mkcert (không cần tắt kiểm tra SSL)
+      NODE_EXTRA_CA_CERTS: /etc/ssl/certs/mkcert-rootCA.pem
+    volumes:
+      - ./traefik/certs/rootCA.pem:/etc/ssl/certs/mkcert-rootCA.pem:ro

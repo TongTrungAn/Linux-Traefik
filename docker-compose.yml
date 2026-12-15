@@ -1,0 +1,265 @@
+# ==============================================================================
+# Docker Compose Base Stack — INS3169 Final Project (Topic 5)
+# Chạy kết hợp với file override môi trường:
+#   Lab : docker compose -f docker-compose.yml -f docker-compose.lab.yml up -d
+#   Prod: docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d
+# ==============================================================================
+
+x-logging: &default-logging
+  driver: "json-file"
+  options:
+    # Xoay vòng log để tránh đầy đĩa VM khi chạy lâu dài
+    max-size: "10m"
+    max-file: "3"
+
+services:
+  # ----------------------------------------------------------------------------
+  # 1. Docker Socket Proxy: Giảm thiểu rủi ro bảo mật cho Traefik
+  #    Thay vì mount trực tiếp /var/run/docker.sock vào Traefik (tương đương root),
+  #    proxy chỉ mở quyền đọc (GET) các thông tin cần thiết và chặn mọi lệnh ghi (POST=0).
+  # ----------------------------------------------------------------------------
+  socket-proxy:
+    image: tecnativa/docker-socket-proxy:lts
+    container_name: socket-proxy
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    environment:
+      LOG_LEVEL: info
+      CONTAINERS: 1
+      NETWORKS: 1
+      SERVICES: 1
+      TASKS: 1
+      VERSION: 1
+      PING: 1
+      # Chặn toàn bộ thao tác tạo/xóa/exec container qua socket
+      POST: 0
+      BUILD: 0
+      COMMIT: 0
+      CONFIGS: 0
+      DISTRIBUTION: 0
+      EXEC: 0
+      IMAGES: 0
+      INFO: 0
+      NODES: 0
+      PLUGINS: 0
+      SECRETS: 0
+      SESSION: 0
+      SWARM: 0
+      SYSTEM: 0
+      VOLUMES: 0
+    networks:
+      - socket-internal
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:2375/_ping || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 5s
+    logging: *default-logging
+
+  # ----------------------------------------------------------------------------
+  # 2. Traefik v3 Reverse Proxy: Cổng vào duy nhất (80, 443) của toàn hệ thống
+  # ----------------------------------------------------------------------------
+  traefik:
+    image: traefik:v3.8.2
+    container_name: traefik
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    depends_on:
+      socket-proxy:
+        condition: service_healthy
+    ports:
+      # Chỉ duy nhất Traefik được publish port ra host
+      - "80:80"
+      - "443:443"
+    networks:
+      - proxy-public
+      - socket-internal
+    labels:
+      - "traefik.enable=true"
+      - "traefik.docker.network=proxy-public"
+      - "traefik.http.routers.dashboard.rule=Host(`traefik.${DOMAIN}`)"
+      - "traefik.http.routers.dashboard.entrypoints=websecure"
+      - "traefik.http.routers.dashboard.tls=true"
+      - "traefik.http.routers.dashboard.service=api@internal"
+      - "traefik.http.routers.dashboard.middlewares=dashboard-auth@file,security-headers@file"
+    healthcheck:
+      test: ["CMD", "traefik", "healthcheck", "--ping"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    logging: *default-logging
+
+  # ----------------------------------------------------------------------------
+  # 3. MariaDB Database: Cô lập hoàn toàn trong backend-internal, không mở port 3306
+  # ----------------------------------------------------------------------------
+  mariadb:
+    image: mariadb:11.8
+    container_name: mariadb
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD}
+      MYSQL_DATABASE: ${MYSQL_DATABASE}
+      MYSQL_USER: ${MYSQL_USER}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD}
+    volumes:
+      - mariadb_data:/var/lib/mysql
+    networks:
+      - backend-internal
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+    logging: *default-logging
+
+  # ----------------------------------------------------------------------------
+  # 4. WordPress Web App: Kết nối MariaDB bằng user riêng qua mạng backend-internal
+  # ----------------------------------------------------------------------------
+  wordpress:
+    image: wordpress:7.2.0-php8.3-apache
+    container_name: wordpress
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    depends_on:
+      mariadb:
+        condition: service_healthy
+    environment:
+      WORDPRESS_DB_HOST: mariadb:3306
+      WORDPRESS_DB_NAME: ${MYSQL_DATABASE}
+      WORDPRESS_DB_USER: ${MYSQL_USER}
+      WORDPRESS_DB_PASSWORD: ${MYSQL_PASSWORD}
+    volumes:
+      - wordpress_data:/var/www/html
+    networks:
+      - proxy-public
+      - backend-internal
+    labels:
+      - "traefik.enable=true"
+      # Bắt buộc chỉ định proxy-public để Traefik không chọn nhầm IP của backend-internal (tránh lỗi 504)
+      - "traefik.docker.network=proxy-public"
+      - "traefik.http.routers.wordpress.rule=Host(`web.${DOMAIN}`)"
+      - "traefik.http.routers.wordpress.entrypoints=websecure"
+      - "traefik.http.routers.wordpress.tls=true"
+      - "traefik.http.routers.wordpress.middlewares=wp-ratelimit@file,security-headers@file"
+      - "traefik.http.services.wordpress.loadbalancer.server.port=80"
+    healthcheck:
+      # Dùng PHP fsockopen để không phụ thuộc curl trong image PHP/Apache
+      test: ["CMD", "php", "-r", "exit(@fsockopen('127.0.0.1', 80) ? 0 : 1);"]
+      interval: 20s
+      timeout: 5s
+      retries: 5
+      start_period: 25s
+    logging: *default-logging
+
+  # ----------------------------------------------------------------------------
+  # 5. Adminer DB UI: Bảo vệ kép bằng BasicAuth + IP Allowlist dải mạng lab
+  # ----------------------------------------------------------------------------
+  adminer:
+    image: adminer:5.5.1
+    container_name: adminer
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    depends_on:
+      mariadb:
+        condition: service_healthy
+    environment:
+      ADMINER_DEFAULT_SERVER: mariadb
+    networks:
+      - proxy-public
+      - backend-internal
+    labels:
+      - "traefik.enable=true"
+      - "traefik.docker.network=proxy-public"
+      - "traefik.http.routers.adminer.rule=Host(`db.${DOMAIN}`)"
+      - "traefik.http.routers.adminer.entrypoints=websecure"
+      - "traefik.http.routers.adminer.tls=true"
+      - "traefik.http.routers.adminer.middlewares=adminer-allowlist@file,adminer-auth@file,security-headers@file"
+      - "traefik.http.services.adminer.loadbalancer.server.port=8080"
+    healthcheck:
+      # Dùng PHP fsockopen vì image adminer tối giản không cài sẵn curl
+      test: ["CMD", "php", "-r", "exit(@fsockopen('127.0.0.1', 8080) ? 0 : 1);"]
+      interval: 20s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    logging: *default-logging
+
+  # ----------------------------------------------------------------------------
+  # 6. Whoami Service: Test nhanh HTTP headers, IP thực và Rate Limit (429)
+  #    Ghi chú: Image scratch không có shell/curl nên dùng trạng thái running + Uptime Kuma giám sát.
+  # ----------------------------------------------------------------------------
+  whoami:
+    image: traefik/whoami:v1.11.0
+    container_name: whoami
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    networks:
+      - proxy-public
+    labels:
+      - "traefik.enable=true"
+      - "traefik.docker.network=proxy-public"
+      - "traefik.http.routers.whoami.rule=Host(`whoami.${DOMAIN}`)"
+      - "traefik.http.routers.whoami.entrypoints=websecure"
+      - "traefik.http.routers.whoami.tls=true"
+      - "traefik.http.routers.whoami.middlewares=strict-ratelimit@file,security-headers@file"
+      - "traefik.http.services.whoami.loadbalancer.server.port=80"
+    logging: *default-logging
+
+  # ----------------------------------------------------------------------------
+  # 7. Uptime Kuma (Mở rộng): Giám sát HTTP/HTTPS và TCP MariaDB
+  #    Đánh đổi bảo mật: Nối backend-internal chỉ để TCP check port 3306 của MariaDB.
+  # ----------------------------------------------------------------------------
+  uptime-kuma:
+    image: louislam/uptime-kuma:2.5.13-slim
+    container_name: uptime-kuma
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    volumes:
+      - uptime_kuma_data:/app/data
+    networks:
+      - proxy-public
+      - backend-internal
+    labels:
+      - "traefik.enable=true"
+      - "traefik.docker.network=proxy-public"
+      - "traefik.http.routers.kuma.rule=Host(`status.${DOMAIN}`)"
+      - "traefik.http.routers.kuma.entrypoints=websecure"
+      - "traefik.http.routers.kuma.tls=true"
+      - "traefik.http.routers.kuma.middlewares=security-headers@file"
+      - "traefik.http.services.kuma.loadbalancer.server.port=3001"
+    logging: *default-logging
+
+networks:
+  proxy-public:
+    name: proxy-public
+    driver: bridge
+  backend-internal:
+    name: backend-internal
+    driver: bridge
+    # Chặn container trong mạng DB kết nối ra Internet
+    internal: true
+  socket-internal:
+    name: socket-internal
+    driver: bridge
+    internal: true
+
+volumes:
+  mariadb_data:
+    name: fp_mariadb_data
+  wordpress_data:
+    name: fp_wordpress_data
+  uptime_kuma_data:
+    name: fp_uptime_kuma_data
