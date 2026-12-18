@@ -58,9 +58,9 @@ usage() {
 Cách dùng: ./scripts/demo.sh [TÙY CHỌN]
 
 Tùy chọn:
-  (mặc định)        Chế độ thuyết trình tương tác: hiển thị lời thoại, lệnh
+  (mặc định)        Chế độ thuyết trình tương tác: hiển thị chủ đề, lệnh
                     và chờ nhấn [Enter] để chạy, [s] bỏ qua, [q] thoát.
-  --dry-run         Chỉ in lời thoại và lệnh dự kiến, KHÔNG chạy lệnh thật.
+  --dry-run         Chỉ in chủ đề và lệnh dự kiến, KHÔNG chạy lệnh thật.
   --auto            Chạy tự động tất cả bước không dừng chờ (bỏ qua downtime test).
   --with-downtime   Kết hợp với --auto để chạy luôn bước stop/start container whoami.
   --step <1..5>     Chỉ chạy một bước cụ thể (1=Stack, 2=SSL, 3=Security, 4=Backup/Monitor, 5=Tổng kết).
@@ -108,13 +108,11 @@ confirm_step() {
   local title="$2"
   local timebox="$3"
   local speaker="$4"
-  local cue="$5"
 
   echo ""
   echo -e "${C_CYAN}========================================================================${C_RESET}"
   echo -e "${C_BOLD}${C_CYAN}BƯỚC ${step_num}/5 (${timebox}) | Phụ trách: ${speaker}${C_RESET}"
   echo -e "${C_BOLD}Chủ đề:${C_RESET} ${title}"
-  echo -e "${C_YELLOW}Lời thoại gợi ý:${C_RESET} \"${cue}\""
   echo -e "${C_CYAN}------------------------------------------------------------------------${C_RESET}"
 
   if [[ "${MODE}" == "dry-run" ]]; then
@@ -170,7 +168,6 @@ step_1() {
     "Hạ tầng Ubuntu Server, Firewall UFW & Docker Stack" \
     "0:00 – 1:00" \
     "Thành viên A" \
-    "Hệ thống chạy trên Ubuntu Server với UFW chỉ mở SSH/HTTP/HTTPS. Toàn bộ 7 container đều healthy và chỉ duy nhất Traefik publish cổng 80/443." \
     || return 0
 
   run_cmd "Kiểm tra phiên bản hệ điều hành" \
@@ -196,7 +193,6 @@ step_2() {
     "Định tuyến Subdomain, Redirect HTTP -> HTTPS & Xác thực SSL/TLS" \
     "1:00 – 2:30" \
     "Thành viên A" \
-    "Mọi kết nối HTTP đều bị chuyển hướng 301 sang HTTPS. Chứng chỉ TLS do mkcert ký được xác thực trực tiếp bằng Root CA mà không cần dùng curl -k." \
     || return 0
 
   run_cmd "Kiểm tra chuyển hướng HTTP (80) -> HTTPS (443) trên whoami.${DOMAIN}" \
@@ -219,7 +215,6 @@ step_3() {
     "Bảo mật: BasicAuth 401, Đóng cổng 8080, Security Headers, RateLimit 429 & Cô lập DB" \
     "2:30 – 4:00" \
     "Thành viên B" \
-    "Dashboard Traefik và Adminer đều chặn 401 nếu chưa đăng nhập, cổng 8080 tắt hoàn toàn, response có đủ Security Headers, vượt ngưỡng request bị chặn 429 và mạng ngoài không thể chạm MariaDB." \
     || return 0
 
   run_cmd "Kiểm tra Dashboard & Adminer trả HTTP 401 khi không có tài khoản" \
@@ -245,7 +240,6 @@ step_4() {
     "Mở rộng: Giám sát Uptime Kuma, Persistence & Sao lưu/Phục hồi có SHA256" \
     "4:00 – 5:30" \
     "Thành viên C" \
-    "Dữ liệu lưu bền vững trên named volumes. Hệ thống có Uptime Kuma theo dõi trạng thái trực quan và cơ chế backup tự động kèm kiểm tra toàn vẹn SHA256." \
     || return 0
 
   run_cmd "Kiểm tra Docker named volumes lưu dữ liệu bền vững" \
@@ -292,27 +286,17 @@ step_5() {
     "Kiểm tra tổng thể (Healthcheck & Automated Test Suite) & Kết thúc" \
     "5:30 – 6:00" \
     "Thành viên C" \
-    "Cuối cùng, nhóm chạy healthcheck và bộ kiểm thử tự động để chứng minh toàn bộ hệ thống đạt chuẩn và sẵn sàng trả lời vấn đáp." \
     || return 0
 
   run_cmd "Chạy script kiểm tra sức khỏe hệ thống (healthcheck.sh)" \
     "'${PROJECT_DIR}/scripts/healthcheck.sh'"
 
-  if [[ "${MODE}" == "interactive" ]]; then
-    local run_test=""
-    read -r -p "$(echo -e "${C_GREEN}Bạn có muốn chạy luôn bộ kiểm thử ./scripts/test.sh không? [Y/n]: ${C_RESET}")" run_test
-    if [[ ! "${run_test}" =~ ^[nN]$ ]]; then
-      run_cmd "Chạy bộ kiểm thử tự động (test.sh)" "'${PROJECT_DIR}/scripts/test.sh'"
-    fi
-  else
-    run_cmd "Chạy bộ kiểm thử tự động (test.sh)" "'${PROJECT_DIR}/scripts/test.sh'"
-  fi
+  run_cmd "Chạy bộ kiểm thử tự động (test.sh)" \
+    "'${PROJECT_DIR}/scripts/test.sh'"
 
   echo ""
   echo -e "${C_GREEN}========================================================================${C_RESET}"
   echo -e "${C_BOLD}${C_GREEN}HOÀN TẤT DEMO TRỰC TIẾP!${C_RESET}"
-  echo -e "Lời kết gợi ý: \"Trên đây là toàn bộ phần trình bày của nhóm về hệ thống Traefik"
-  echo -e "Reverse Proxy trên Ubuntu Server. Nhóm em xin sẵn sàng trả lời câu hỏi của thầy/cô.\""
   echo -e "Tài liệu Q&A ôn vấn đáp: ${PROJECT_DIR}/docs/07_QA.md"
   echo -e "${C_GREEN}========================================================================${C_RESET}"
 }
